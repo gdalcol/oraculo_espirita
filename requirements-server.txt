@@ -1,0 +1,8 @@
+# Dependências enxutas de produção para servidor Linux CPU (VPS Hostinger)
+# PyTorch CPU-only é instalado explicitamente no Dockerfile via wheel oficial CPU.
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0
+pydantic>=2.9.0
+chromadb>=1.0.0
+google-genai>=1.0.0
+sentence-transformers>=5.0.0

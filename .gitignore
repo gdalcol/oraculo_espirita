@@ -1,0 +1,16 @@
+# Segredos / variáveis locais
+.env
+.env.*
+!.env.example
+
+# Dados grandes e índices locais
+base_vetorial/
+dados/
+livros/
+
+# Cache Python / Testes
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/

@@ -1,0 +1,35 @@
+services:
+  oraculo:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: oraculo-espirita
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      FORCE_CPU: "true"
+      EMBEDDING_DEVICE: "cpu"
+      EMBEDDING_THREADS: "${EMBEDDING_THREADS:-2}"
+      USE_RERANKER: "${USE_RERANKER:-false}"
+      USE_QUERY_REWRITE: "${USE_QUERY_REWRITE:-true}"
+      BASE_VETORIAL_DIR: "/app/base_vetorial"
+      CHROMA_COLLECTION: "${CHROMA_COLLECTION:-biblioteca_espirita}"
+    ports:
+      # Exposto apenas em localhost; o Nginx faz proxy reverso + HTTPS
+      - "127.0.0.1:8000:8000"
+    volumes:
+      # Monta o índice vetorial + SQLite BM25 em modo SOMENTE LEITURA
+      - ./base_vetorial:/app/base_vetorial:ro
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request, sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=5).status == 200 else 1)",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 45s

@@ -1,0 +1,23 @@
+# Não enviar segredos, livros brutos ou índices gigantes no contexto do Docker
+.env
+.env.*
+.git/
+.gitignore
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+dados/
+livros/
+base_vetorial/
+tests/
+scripts/
+deploy/
+indexador_rag.py
+conversor_livros.py
+deduplicar_convertidos.py
+chunking_espirita.py
+indexar_base.py
+resumo.txt
+README.md

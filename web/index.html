@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Oráculo Espírita — Biblioteca de Estudo RAG</title>
+  <link rel="stylesheet" href="/static/styles.css?v=2" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <button id="btn-toggle-sidebar" class="icon-btn" type="button" title="Alternar filtros" aria-label="Alternar painel de filtros">
+        ☰
+      </button>
+      <div class="brand">
+        <span class="brand-title">Oráculo Espírita</span>
+        <span id="status-base" class="brand-meta">Carregando acervo…</span>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <button id="btn-toggle-sources" class="btn-subtle" type="button" title="Abrir painel de fontes">
+        Fontes (<span id="sources-count-top">0</span>)
+      </button>
+      <button id="btn-theme" class="btn-subtle" type="button" title="Alternar tema claro/escuro">
+        Tema escuro
+      </button>
+      <button id="btn-clear" class="btn-subtle" type="button" title="Limpar histórico de conversa">
+        Limpar
+      </button>
+    </div>
+  </header>
+
+  <div class="workspace" id="workspace">
+    <!-- Barra lateral retrátil de filtros -->
+    <aside class="sidebar" id="sidebar" aria-label="Filtros de pesquisa">
+      <section class="sidebar-section">
+        <h2 class="section-label">Estilo de resposta</h2>
+        <div class="segmented" role="radiogroup" aria-label="Estilo de resposta">
+          <button type="button" class="seg-btn active" data-estilo="estudo" aria-pressed="true">Estudo</button>
+          <button type="button" class="seg-btn" data-estilo="direto" aria-pressed="false">Direto</button>
+          <button type="button" class="seg-btn" data-estilo="pastoral" aria-pressed="false">Pastoral</button>
+        </div>
+        <p id="estilo-desc" class="helper-text">
+          Síntese direta, fundamentação cruzando obras, aplicação prática e referências.
+        </p>
+      </section>
+
+      <section class="sidebar-section">
+        <div class="section-header-row">
+          <h2 class="section-label">Categorias doutrinárias</h2>
+          <button id="btn-reset-cats" class="link-btn" type="button">Todas</button>
+        </div>
+        <div id="categorias-list" class="checkbox-list">
+          <span class="helper-text">Carregando categorias…</span>
+        </div>
+      </section>
+
+      <section class="sidebar-section">
+        <h2 class="section-label">Filtrar por autor</h2>
+        <div class="input-clear-wrap">
+          <input
+            id="input-autor"
+            type="text"
+            list="autores-datalist"
+            placeholder="Ex.: Allan Kardec, Léon Denis…"
+            autocomplete="off"
+          />
+          <button id="btn-clear-autor" class="clear-inline" type="button" title="Limpar autor">×</button>
+        </div>
+        <datalist id="autores-datalist"></datalist>
+      </section>
+
+      <section class="sidebar-section">
+        <div class="section-header-row">
+          <label for="input-topk" class="section-label">Trechos recuperados (Top-K)</label>
+          <span id="topk-valor" class="mono-badge">8</span>
+        </div>
+        <input id="input-topk" type="range" min="1" max="12" value="8" />
+        <label class="toggle-row">
+          <input id="chk-somente-busca" type="checkbox" />
+          <span>Somente busca (sem LLM)</span>
+        </label>
+      </section>
+
+      <section class="sidebar-section sidebar-stats">
+        <h2 class="section-label">Acervo indexado</h2>
+        <div id="stats-box" class="stats-grid">
+          <span class="helper-text">—</span>
+        </div>
+      </section>
+    </aside>
+
+    <!-- Área central de estudo e conversação -->
+    <main class="main-col">
+      <div id="chat-scroll" class="chat-scroll">
+        <div id="empty-state" class="empty-state">
+          <p class="empty-kicker">Consulta fundamentada na literatura espírita</p>
+          <h1 class="empty-title">Pesquise e estude com citações verificáveis</h1>
+          <p class="empty-lead">
+            Cada resposta é gerada exclusivamente a partir dos trechos recuperados por busca híbrida
+            (semântica + lexical BM25), ancorados prioritariamente na Codificação de Allan Kardec.
+          </p>
+          <div class="starter-grid">
+            <button type="button" class="starter-btn" data-q="Os Espíritos influem em nossos pensamentos e atos?">
+              Os Espíritos influem em nossos pensamentos e atos?
+            </button>
+            <button type="button" class="starter-btn" data-q="O que diz a questão 919 de O Livro dos Espíritos sobre o conhecimento de si mesmo?">
+              O que diz a questão 919 sobre o conhecimento de si mesmo?
+            </button>
+            <button type="button" class="starter-btn" data-q="Qual é a natureza e a função do perispírito segundo o Espiritismo?">
+              Qual é a natureza e a função do perispírito?
+            </button>
+            <button type="button" class="starter-btn" data-q="Como o Espiritismo consola quem perdeu um ente querido?">
+              Como o Espiritismo consola quem perdeu um ente querido?
+            </button>
+          </div>
+        </div>
+
+        <div id="messages" class="messages" aria-live="polite"></div>
+      </div>
+
+      <form id="chat-form" class="composer" autocomplete="off">
+        <div class="composer-box">
+          <textarea
+            id="input-pergunta"
+            rows="2"
+            maxlength="1000"
+            placeholder="Faça sua pergunta doutrinária (Enter envia · Shift+Enter quebra linha)…"
+            aria-label="Pergunta ao Oráculo Espírita"
+          ></textarea>
+          <div class="composer-footer">
+            <div class="composer-hints">
+              <span id="active-filters-summary" class="filter-summary">Todo o acervo indexado</span>
+              <span id="char-count" class="char-count">0/1000</span>
+            </div>
+            <button id="btn-enviar" type="submit" class="btn-primary">Consultar</button>
+          </div>
+        </div>
+      </form>
+    </main>
+
+    <!-- Painel lateral direito: Fontes Citadas -->
+    <aside class="sources-panel" id="sources-panel" aria-label="Fontes citadas">
+      <div class="sources-header">
+        <div>
+          <h2 class="sources-title">Fontes Citadas</h2>
+          <p id="sources-subtitle" class="sources-subtitle">Clique em [1], [2] na resposta para inspecionar</p>
+        </div>
+        <button id="btn-close-sources" class="icon-btn" type="button" title="Fechar painel">×</button>
+      </div>
+      <div id="sources-list" class="sources-list">
+        <p class="helper-text empty-sources">
+          Os trechos recuperados da biblioteca aparecerão aqui com obra, autor, capítulo, questão e página.
+        </p>
+      </div>
+    </aside>
+  </div>
+
+  <script src="/static/app.js?v=2"></script>
+</body>
+</html>

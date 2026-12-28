@@ -1,0 +1,237 @@
+================================================================================
+RESUMO DO PROJETO: ORÁCULO ESPÍRITA (PIPELINE RAG COMPLETO)
+Data: 28/12/2026
+Pasta do projeto: c:\Users\Admin\Documents\GitHub\rag espirita
+================================================================================
+
+1. OBJETIVO DO PROJETO
+--------------------------------------------------------------------------------
+Aprender a construir e otimizar um sistema RAG (Retrieval-Augmented Generation)
+na prática criando um "Oráculo Espírita" com a maior biblioteca espírita
+possível, respostas estruturadas, fidelidade doutrinária e citações verificáveis
+(Obra, Autor, Seção/Capítulo, Número da Questão e Páginas).
+
+Hardware utilizado:
+- Python 3.14.11 (Windows)
+- GPU NVIDIA GeForce RTX 3050 6GB Laptop GPU (CUDA 12.8 via PyTorch 2.11)
+
+
+2. ETAPA 1 — ORGANIZAÇÃO, RENOMEAÇÃO E CONVERSÃO DO ACERVO
+--------------------------------------------------------------------------------
+2.1. Estrutura de pastas criada:
+- dados/brutos/01_codificacao/        (peso doutrinário 1.0)
+- dados/brutos/02_revista_espirita/   (peso doutrinário 0.9)
+- dados/brutos/03_classicos/          (peso doutrinário 0.85)
+- dados/brutos/04_estudos_feb/        (peso doutrinário 0.8)
+- dados/brutos/05_complementares/     (peso doutrinário 0.75)
+- dados/convertidos/                  (saída em Markdown .md com frontmatter YAML)
+- dados/convertidos_duplicados/       (cópias secundárias movidas com segurança)
+- dados/relatorios/                   (logs, relatórios de conversão, OCR e mapas)
+
+2.2. Padronização dos nomes de 3.163 livros em livros/:
+Todos os PDFs foram renomeados no padrão limpo "Autor - Título.pdf" (sem
+colisões e com logs completos em JSON):
+- livros/livros_feees/ (20 arquivos):
+  Padronizados a partir de relatorio_downloads_feees.csv como
+  "Allan Kardec - <Título>.pdf" (Pentateuco, Obras Póstumas, O que é o
+  Espiritismo, Revista Espírita Ano I–XII 1858–1869 e Índice Geral).
+- livros/livros_chico_xavier/ (411 arquivos):
+  Padronizados a partir de relatorio_downloads.csv no formato
+  "Chico Xavier (<Espírito>) - <Título>.pdf" em capitalização portuguesa correta,
+  corrigindo títulos truncados (ex.: "Brasil, Coração do Mundo, Pátria do
+  Evangelho"), erros de digitação e separadores inválidos no Windows.
+  Log: dados/relatorios/mapa_renomeacao.json
+- livros/bvespirita/3.174/ (2.732 arquivos):
+  Os arquivos originais estavam salvos como "0001_view.pdf"..."2732_view.pdf".
+  Os nomes oficiais ("Título (Autor).pdf") foram recuperados automaticamente dos
+  links do Google Drive listados em relatorio_bvespirita.csv (2.732/2.732 OK,
+  0 erros, cache em dados/relatorios/cache_gdrive_bvespirita.jsonl) e convertidos
+  para "Autor - Título.pdf" e "Médium (Espírito) - Título.pdf".
+  Log: dados/relatorios/mapa_renomeacao_bvespirita.json
+
+2.3. Conversor universal (conversor_livros.py):
+- Suporta: .pdf, .epub, .docx, .html, .htm, .json, .txt e .md.
+- Em PDFs: extração estruturada nativa em C via PyMuPDF (detectando títulos
+  #, ##, ### pelo tamanho/negrito dominante da fonte), remoção de cabeçalhos e
+  rodapés repetidos, junção de palavras hifenizadas, marcadores leves de página
+  (<!-- pagina:N -->), detecção automática de PDFs escaneados (OCR),
+  deduplicação binária por SHA-256, processamento paralelo (8 workers) e
+  retomada automática via estado_conversao.jsonl.
+- Prioriza o padrão "Autor - Título" do nome do arquivo para evitar metadados
+  internos corrompidos/sujos de PDFs digitalizados, e classifica automaticamente
+  categoria e peso doutrinário por autor/obra.
+
+Resultado da conversão completa de livros/ (3.163 PDFs em 14m18s):
+- Convertidos com sucesso: 3.075 livros .md (357.386 páginas | 736,1M caracteres | 730,3 MB)
+- Duplicados binários (SHA-256) ignorados: 17
+- Erros de leitura: 0
+- PDFs escaneados detectados para OCR: 71 completos + 16 parciais
+- Relatórios: dados/relatorios/relatorio_conversao.json e pdfs_precisam_ocr.txt
+
+
+3. ETAPA 1.5 — DEDUPLICAÇÃO INTELIGENTE POR OBRA E AUDITORIA DE OCR
+--------------------------------------------------------------------------------
+Script criado: deduplicar_convertidos.py
+
+Como livros_feees, livros_chico_xavier e bvespirita continham edições diferentes
+dos mesmos livros (ex.: 4 versões de A Gênese, 2 versões de toda a Codificação e
+da Revista Espírita, ~250 obras de Chico Xavier repetidas), foi aplicada
+deduplicação segura combinando:
+1. Hash de texto limpo normalizado.
+2. Chave canônica (autor + título normalizados, aliases como Irmão X == Humberto
+   de Campos, Casemiro == Casimiro, e volumes anuais da Revista Espírita).
+3. Similaridade de texto por 5-gramas (Jaccard) para diferenciar cópias da mesma
+   obra de livros realmente diferentes com o mesmo título.
+4. Ranking de qualidade: status_ocr=="ok" > completude do texto > prioridade da
+   fonte (livros_feees > livros_chico_xavier > bvespirita) > mais caracteres.
+
+Resultado da deduplicação (em ~10s, sem apagar arquivos):
+- Antes: 3.075 arquivos .md
+- Cópias secundárias movidas para dados/convertidos_duplicados/: 309 (61,9M chars)
+- Obras únicas mantidas em dados/convertidos/: 2.766 livros (674,1M caracteres)
+- Pares de livros DIFERENTES com o mesmo título preservados: 43
+  (ex.: "A Reencarnação" de Gabriel Delanne vs. Gustave Geley; "Pedagogia
+  Espírita" de Herculano Pires vs. Dora Incontri).
+- Reclassificados fora de codificacao/: 3 livros de centros espíritas com
+  "Allan Kardec" no nome (movidos para complementares/).
+- Relatório: dados/relatorios/relatorio_deduplicacao.json
+
+Distribuição final do acervo único em dados/convertidos/ (2.766 livros):
+- codificacao       (peso 1.00):    15 livros |   6,9M chars (100% Allan Kardec)
+- revista_espirita  (peso 0.90):    13 livros |  12,1M chars (1858–1869 + Índice)
+- classicos         (peso 0.85):   185 livros |  52,2M chars (Denis, Delanne, Bozzano, Flammarion, Herculano Pires...)
+- estudos_feb       (peso 0.80):     9 livros |   2,4M chars (FEB / ESDE / EADE)
+- complementares    (peso 0.75): 2.544 livros | 600,5M chars
+
+Auditoria dos 71 PDFs marcados como PRECISA_OCR:
+- 0% das Obras Básicas, Revista Espírita e 185 Clássicos ficou de fora por OCR.
+- 1 arquivo (Rino Curti - Desenvolvimento Mediúnico) já possui versão texto limpa.
+- 70 PDFs escaneados únicos (11.009 páginas; 68 complementares, 1 histórico FEP
+  e "A Obsessão", coletânea de textos de Kardec já presentes nas obras básicas).
+- Checklist priorizado salvo em: dados/relatorios/ocr_pendentes_unicos.txt
+
+
+4. ETAPA 2 — CHUNKING ESTRUTURAL, EMBEDDINGS GPU, BUSCA HÍBRIDA E ORÁCULO
+--------------------------------------------------------------------------------
+4.1. Chunking consciente da estrutura (chunking_espirita.py):
+- Detecta automaticamente obras em formato Pergunta & Resposta (como O Livro dos
+  Espíritos), inclusive separando questões numeradas coladas no mesmo parágrafo,
+  mantendo Número + Pergunta + Resposta + Comentário juntos no mesmo chunk.
+- Preserva hierarquia de capítulos/seções, não quebra frases na virada de página
+  e grava pagina_inicio, pagina_fim, capitulo e questao nos metadados.
+- Adiciona cabeçalho contextual ([Obra | Autor | Seção | Questão]) ao texto
+  vetorizado para melhorar a recuperação semântica.
+
+4.2. Embeddings locais na RTX 3050 (embeddings_local.py):
+- Instalados PyTorch 2.11+cu128 e sentence-transformers 6.3.0.
+- Modelo: intfloat/multilingual-e5-small (384 dimensões, excelente em português,
+  custo zero de API, carregado direto do cache local).
+- Prefixos assimétricos obrigatórios da família E5: "passage: " para documentos
+  e "query: " para consultas, com normalização L2 (similaridade por cosseno).
+- Otimizado em FP16 (model.half()) nos Tensor Cores da RTX 3050 (subiu de ~56
+  para ~192–229 chunks/s).
+
+4.3. Indexação híbrida do Núcleo Doutrinário (indexar_base.py):
+- Escopo inicial indexado: --escopo nucleo (222 livros = codificacao +
+  revista_espirita + classicos + estudos_feb).
+- Grava simultaneamente em:
+  1) ChromaDB vetorial (./base_vetorial, coleção "biblioteca_espirita", cosseno)
+  2) SQLite FTS5 BM25 (./base_vetorial/indice_bm25.sqlite, com dobra de acentos
+     unicode61 remove_diacritics 2 para português)
+- Suporta retomada automática por livro e encerramento seguro via Ctrl+C.
+- Resultado da indexação:
+  * 222/222 livros indexados em 9m11s (551s) na RTX 3050, 0 erros.
+  * 105.624 chunks indexados (~1,55 GB em ./base_vetorial).
+
+4.4. Motor de busca híbrida (busca_hibrida.py):
+- Combina busca vetorial (ChromaDB E5) + busca lexical BM25 (SQLite FTS5) via
+  RRF (Reciprocal Rank Fusion).
+- Detecção direta de número de questão quando citado na pergunta (ex.: "q. 919").
+- Multiplicador de hierarquia doutrinária (codificacao 1.25x > revista_espirita
+  1.12x > classicos 1.06x > estudos_feb 1.03x > complementares 0.96x).
+- Diversidade por obra (max_por_livro=2) para evitar repetição de um único livro.
+- Velocidade aquecida observada nos testes: 32 ms a 53 ms por consulta sobre
+  105.624 chunks.
+
+4.5. Oráculo Espírita com Gemini (oraculo_espirita.py):
+- Carrega GEMINI_API_KEY do arquivo .env (protegido no .gitignore).
+- Modelo padrão: gemini-3.5-flash com fallback automático em caso de 404/429/503
+  (gemini-3.5-flash -> gemini-3.5-flash-lite -> gemini-3.6-flash ->
+  gemini-3.1-flash-lite).
+- 3 estilos de resposta: "estudo" (Síntese Direta + Fundamentação Doutrinária +
+  Aplicação Prática + Referências), "direto" e "pastoral".
+- Regra estrita anti-alucinação: cita apenas fontes presentes no contexto [N].
+- Validado ao vivo com a pergunta "Os Espíritos influem em nossos pensamentos e
+  atos?" — recuperou e citou corretamente O Livro dos Espíritos (q. 459 e 460),
+  Instruções Práticas, O Evangelho segundo o Espiritismo, Revista Espírita 1868
+  e No Invisível (Léon Denis).
+
+
+5. MAPA DE ARQUIVOS DO PROJETO
+--------------------------------------------------------------------------------
+- conversor_livros.py        Conversor universal multi-formato + paralelo + OCR
+- deduplicar_convertidos.py  Deduplicação segura por obra + ranking de qualidade
+- chunking_espirita.py       Chunking estrutural (Capítulos + Questões Kardec)
+- embeddings_local.py        Embedder local multilingual-e5-small em GPU (FP16)
+- indexar_base.py            Indexador CLI híbrido (ChromaDB + SQLite FTS5 BM25)
+- busca_hibrida.py           Motor de busca híbrida (Vetorial + BM25 + RRF)
+- oraculo_espirita.py        Oráculo Espírita CLI (Gemini + fallback + estilos)
+- indexador_rag.py           Interface gráfica PySide6 integrada ao conversor
+- requirements.txt           Dependências Python do projeto
+- README.md                  Guia rápido de uso e arquitetura
+- .gitignore                 Protege .env, base_vetorial/, dados/ e livros/
+- .env                       Chave GEMINI_API_KEY (local, não versionada)
+- resumo.txt                 Este documento de resumo
+
+
+6. PRINCIPAIS APRENDIZADOS PRÁTICOS DE RAG NESTA JORNADA
+--------------------------------------------------------------------------------
+1. Qualidade da ingestão define o teto do RAG: metadados internos de PDFs
+   antigos costumam vir sujos; padronizar nomes, remover cabeçalhos repetidos e
+   deduplicar obras evitou poluir o Top-K com 309 cópias redundantes.
+2. Chunking específico do domínio faz diferença brutal: separar questões inline
+   em O Livro dos Espíritos garantiu resgate cirúrgico das questões 459, 460, 919
+   e 936 com página e capítulo exatos.
+3. Velocidade de extração e GPU: PyMuPDF nativo em C + multiprocessamento foi
+   ~50x–150x mais rápido que extração neural página a página; na GPU, model.half()
+   ativou FP16 real nos Tensor Cores (~3x–4x mais rápido).
+4. Integridade de bancos vetoriais: matar o ChromaDB no meio de um upsert pode
+   corromper o segmento HNSW — por isso adicionamos tratamento seguro de Ctrl+C.
+5. Busca híbrida + RRF supera busca vetorial pura: BM25 com dobra de acentos
+   captura termos exatos ("perispirito", números de questões), enquanto o
+   embedding E5 captura intenção filosófica e consoladora.
+6. Resiliência em produção com LLMs: fallback automático entre modelos Gemini
+   evita quedas em picos temporários (503) ou troca de versões de modelos (404).
+
+
+7. COMANDOS PRINCIPAIS PARA USO DIÁRIO
+--------------------------------------------------------------------------------
+# Chat interativo com o Oráculo:
+python oraculo_espirita.py --interativo
+
+# Pergunta única (estilos: estudo | direto | pastoral):
+python oraculo_espirita.py "Os Espíritos influem em nossos pensamentos?"
+python oraculo_espirita.py "Como lidar com o luto?" --estilo pastoral
+python oraculo_espirita.py "O que é obsessão?" --so-codificacao --debug
+
+# Testar apenas a busca híbrida sem chamar API:
+python oraculo_espirita.py "Qual a função do perispírito?" --somente-busca
+
+# Expandir a indexação para todos os 2.766 livros (reaproveita os 222 prontos):
+python indexar_base.py --escopo tudo
+
+
+8. PRÓXIMOS PASSOS SUGERIDOS (ETAPA 3)
+--------------------------------------------------------------------------------
+1. Otimização avançada de recuperação:
+   - Reranker neural (Cross-Encoder local na RTX 3050) sobre os Top-30 do RRF.
+   - Deduplicação semântica de trechos (MMR) para evitar passagens idênticas
+     publicadas em livros diferentes (ex.: O Evangelho vs. A Prece Segundo o
+     Evangelho).
+   - Query Rewriting (reformulação doutrinária da pergunta antes da busca) e
+     expansão de janela para questões longas divididas em partes.
+   - Refinar regex de questão no chunking_espirita.py para ignorar anos (1800–2100).
+2. Interface visual de chat (PySide6 ou Web local) com histórico, troca de
+   estilo, filtro por categoria/autor e inspeção das fontes citadas.
+3. Escalar o índice para o acervo completo (2.766 livros) e, opcionalmente,
+   rodar OCR local nos 70 PDFs escaneados únicos de ocr_pendentes_unicos.txt.
